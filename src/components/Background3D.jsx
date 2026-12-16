@@ -6,9 +6,15 @@ export function Background3D() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reducedMotionQuery.matches) return;
+
     const ctx = canvas.getContext('2d');
-    let animationId;
-    let time = 0;
+    if (!ctx) return;
+
+    let animationId = null;
+    let isRunning = false;
 
     const resize = () => {
       canvas.width = window.innerWidth;
@@ -17,7 +23,7 @@ export function Background3D() {
     resize();
     window.addEventListener('resize', resize);
 
-    // 3D shape definitions
+    // 3D shape definitions (sorted once by z-depth since z is static)
     const shapes = [];
     const shapeCount = 35;
 
@@ -36,10 +42,11 @@ export function Background3D() {
         speedRotY: (Math.random() - 0.5) * 0.02,
         speedRotZ: (Math.random() - 0.5) * 0.01,
         type: ['cube', 'triangle', 'diamond', 'ring'][Math.floor(Math.random() * 4)],
-        hue: Math.random() * 60 + 190, // blues, cyans, purples
+        hue: Math.random() * 60 + 190,
         opacity: Math.random() * 0.15 + 0.04,
       });
     }
+    shapes.sort((a, b) => b.z - a.z);
 
     // Floating particles
     const particles = [];
@@ -56,124 +63,129 @@ export function Background3D() {
       });
     }
 
+    const MAX_DIST = 120;
+    const MAX_DIST_SQ = MAX_DIST * MAX_DIST;
+
     function project3D(x, y, z) {
       const fov = 800;
       const scale = fov / (fov + z);
       return {
         x: canvas.width / 2 + (x - canvas.width / 2) * scale,
         y: canvas.height / 2 + (y - canvas.height / 2) * scale,
-        scale
+        scale,
       };
     }
 
-    function drawCube(ctx, cx, cy, size, rotX, rotY, hue, opacity) {
+    function drawCube(context, cx, cy, size, rotX, rotY, hue, opacity) {
       const vertices = [
         [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-        [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]
+        [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
       ];
       const edges = [
-        [0,1],[1,2],[2,3],[3,0],
-        [4,5],[5,6],[6,7],[7,4],
-        [0,4],[1,5],[2,6],[3,7]
+        [0, 1], [1, 2], [2, 3], [3, 0],
+        [4, 5], [5, 6], [6, 7], [7, 4],
+        [0, 4], [1, 5], [2, 6], [3, 7],
       ];
 
-      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
 
       const projected = vertices.map(([x, y, z]) => {
-        let nx = x * cosY - z * sinY;
+        const nx = x * cosY - z * sinY;
         let nz = x * sinY + z * cosY;
-        let ny = y * cosX - nz * sinX;
+        const ny = y * cosX - nz * sinX;
         nz = y * sinX + nz * cosX;
         return [cx + nx * size, cy + ny * size];
       });
 
-      ctx.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
+      context.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
+      context.lineWidth = 1;
+      context.beginPath();
       edges.forEach(([a, b]) => {
-        ctx.moveTo(projected[a][0], projected[a][1]);
-        ctx.lineTo(projected[b][0], projected[b][1]);
+        context.moveTo(projected[a][0], projected[a][1]);
+        context.lineTo(projected[b][0], projected[b][1]);
       });
-      ctx.stroke();
+      context.stroke();
     }
 
-    function drawTriangle(ctx, cx, cy, size, rot, hue, opacity) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
+    function drawTriangle(context, cx, cy, size, rot, hue, opacity) {
+      context.save();
+      context.translate(cx, cy);
+      context.rotate(rot);
+      context.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
+      context.lineWidth = 1.2;
+      context.beginPath();
       for (let i = 0; i < 3; i++) {
-        const angle = (i * 2 * Math.PI / 3) - Math.PI / 2;
+        const angle = (i * 2 * Math.PI) / 3 - Math.PI / 2;
         const px = Math.cos(angle) * size;
         const py = Math.sin(angle) * size;
-        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
       }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
+      context.closePath();
+      context.stroke();
+      context.restore();
     }
 
-    function drawDiamond(ctx, cx, cy, size, rot, hue, opacity) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, -size);
-      ctx.lineTo(size * 0.6, 0);
-      ctx.lineTo(0, size);
-      ctx.lineTo(-size * 0.6, 0);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
+    function drawDiamond(context, cx, cy, size, rot, hue, opacity) {
+      context.save();
+      context.translate(cx, cy);
+      context.rotate(rot);
+      context.strokeStyle = `hsla(${hue}, 80%, 65%, ${opacity})`;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(0, -size);
+      context.lineTo(size * 0.6, 0);
+      context.lineTo(0, size);
+      context.lineTo(-size * 0.6, 0);
+      context.closePath();
+      context.stroke();
+      context.restore();
     }
 
-    function drawRing(ctx, cx, cy, size, rot, hue, opacity) {
-      ctx.strokeStyle = `hsla(${hue}, 70%, 60%, ${opacity})`;
-      ctx.lineWidth = 1;
-      
-      // Elliptical ring (3D ring illusion)
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rot);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, size, size * 0.4, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+    function drawRing(context, cx, cy, size, rot, hue, opacity) {
+      context.strokeStyle = `hsla(${hue}, 70%, 60%, ${opacity})`;
+      context.lineWidth = 1;
+      context.save();
+      context.translate(cx, cy);
+      context.rotate(rot);
+      context.beginPath();
+      context.ellipse(0, 0, size, size * 0.4, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
     }
 
-    function drawConnections(ctx) {
+    function drawConnections(context) {
+      context.lineWidth = 0.5;
       for (let i = 0; i < particles.length; i++) {
+        const pi = particles[i];
         for (let j = i + 1; j < particles.length; j++) {
-          const dx = particles[i].x - particles[j].x;
-          const dy = particles[i].y - particles[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < 120) {
-            const alpha = (1 - dist / 120) * 0.08;
-            ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
-            ctx.lineWidth = 0.5;
-            ctx.beginPath();
-            ctx.moveTo(particles[i].x, particles[i].y);
-            ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.stroke();
+          const pj = particles[j];
+          const dx = pi.x - pj.x;
+          const dy = pi.y - pj.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < MAX_DIST_SQ) {
+            const alpha = (1 - distSq / MAX_DIST_SQ) * 0.08;
+            context.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+            context.beginPath();
+            context.moveTo(pi.x, pi.y);
+            context.lineTo(pj.x, pj.y);
+            context.stroke();
           }
         }
       }
     }
 
     function animate() {
-      time += 0.008;
+      if (!isRunning) return;
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Draw particle connections
       drawConnections(ctx);
 
-      // Draw floating particles
-      particles.forEach(p => {
+      particles.forEach((p) => {
         p.x += p.vx;
         p.y += p.vy;
         if (p.x < 0) p.x = canvas.width;
@@ -187,18 +199,13 @@ export function Background3D() {
         ctx.fill();
       });
 
-      // Draw 3D shapes
-      // Sort by z-depth for correct draw order
-      shapes.sort((a, b) => b.z - a.z);
-
-      shapes.forEach(s => {
+      shapes.forEach((s) => {
         s.x += s.speedX;
         s.y += s.speedY;
         s.rotX += s.speedRotX;
         s.rotY += s.speedRotY;
         s.rotZ += s.speedRotZ;
 
-        // Wrap around screen
         if (s.x < -50) s.x = canvas.width + 50;
         if (s.x > canvas.width + 50) s.x = -50;
         if (s.y < -50) s.y = canvas.height + 50;
@@ -226,17 +233,54 @@ export function Background3D() {
       animationId = requestAnimationFrame(animate);
     }
 
-    animate();
+    const startAnimation = () => {
+      if (isRunning || document.hidden || reducedMotionQuery.matches) return;
+      isRunning = true;
+      animationId = requestAnimationFrame(animate);
+    };
+
+    const stopAnimation = () => {
+      isRunning = false;
+      if (animationId !== null) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopAnimation();
+      } else {
+        startAnimation();
+      }
+    };
+
+    const handleReducedMotionChange = (e) => {
+      if (e.matches) {
+        stopAnimation();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      } else {
+        startAnimation();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
+
+    startAnimation();
 
     return () => {
-      cancelAnimationFrame(animationId);
+      stopAnimation();
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
     };
   }, []);
 
   return (
     <canvas
       ref={canvasRef}
+      aria-hidden="true"
       style={{
         position: 'fixed',
         top: 0,

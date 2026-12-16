@@ -1,12 +1,41 @@
-import React, { useState } from 'react';
-import { Terminal as TerminalIcon, X, Play, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Terminal as TerminalIcon, X } from 'lucide-react';
 
 export function TerminalSimulator({ isOpen, onClose }) {
   const [inputVal, setInputVal] = useState('');
   const [history, setHistory] = useState([
     { type: 'system', text: 'DevTech Compass Interactive CLI Terminal Simulator v1.0' },
-    { type: 'system', text: 'Type a command (e.g., nslookup google.com, curl -I https://api.github.com, net group /domain, git status, python) or click quick sample buttons below.\n' }
+    {
+      type: 'system',
+      text: 'Type a command (e.g., nslookup google.com, curl -I https://api.github.com, net group /domain, git status, python) or click quick sample buttons below.\n',
+    },
   ]);
+
+  const terminalBodyRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (terminalBodyRef.current) {
+      terminalBodyRef.current.scrollTop = terminalBodyRef.current.scrollHeight;
+    }
+  }, [history, isOpen]);
 
   if (!isOpen) return null;
 
@@ -28,7 +57,7 @@ Non-authoritative answer:
 Name:    ${arg}
 Addresses:  2607:f8b0:4004:839::200e
           142.250.190.46
-          
+
 [Outcome]: Successfully resolved DNS records for ${arg}.`;
     } else if (cmdLower.startsWith('curl')) {
       outputText = `HTTP/2 200
@@ -103,63 +132,54 @@ prod-db-vm-2    us-central1-b  n2-standard-4              10.128.0.5   35.200.12
     'net group "Domain Admins" /domain',
     'git status',
     'python --version',
-    'gcloud compute instances list'
+    'gcloud compute instances list',
   ];
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0, left: 0, right: 0, bottom: 0,
-      background: 'rgba(0,0,0,0.75)',
-      backdropFilter: 'blur(8px)',
-      zIndex: 1100,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '1.5rem'
-    }}>
-      <div style={{
-        width: '100%',
-        maxWidth: '850px',
-        background: '#070a12',
-        border: '1px solid var(--border-color-glow)',
-        borderRadius: 'var(--radius-lg)',
-        overflow: 'hidden',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.8)'
-      }}>
+    <div
+      className="modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="terminal-modal-title"
+        className="modal-card modal-card-terminal"
+      >
         {/* Terminal Top Bar */}
         <div className="terminal-topbar">
-          <div className="terminal-dots">
-            <span className="dot dot-red" onClick={onClose} style={{ cursor: 'pointer' }}></span>
+          <div className="terminal-dots" aria-hidden="true">
+            <span className="dot dot-red"></span>
             <span className="dot dot-yellow"></span>
             <span className="dot dot-green"></span>
           </div>
-          <div className="terminal-title">
-            <TerminalIcon size={14} style={{ display: 'inline', marginRight: '6px' }} />
+          <h2 id="terminal-modal-title" className="terminal-title">
+            <TerminalIcon size={14} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
             CLI Terminal Simulator - Interactive Sandbox
-          </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close terminal simulator"
+            className="modal-close-btn"
+          >
             <X size={18} />
           </button>
         </div>
 
         {/* Preset Quick Buttons */}
-        <div style={{ padding: '0.75rem 1rem', background: '#0d111c', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', marginRight: '0.5rem' }}>Presets:</span>
+        <div className="terminal-presets">
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', marginRight: '0.25rem' }}>
+            Presets:
+          </span>
           {presetCmds.map((preset, idx) => (
-            <button 
+            <button
               key={idx}
+              type="button"
               onClick={() => runSimulatedCommand(preset)}
-              style={{
-                fontSize: '0.75rem',
-                fontFamily: 'var(--font-mono)',
-                padding: '0.2rem 0.6rem',
-                borderRadius: 'var(--radius-sm)',
-                background: 'rgba(56, 189, 248, 0.1)',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
-                color: 'var(--primary)',
-                cursor: 'pointer'
-              }}
+              className="terminal-preset-btn"
             >
               {preset}
             </button>
@@ -167,7 +187,7 @@ prod-db-vm-2    us-central1-b  n2-standard-4              10.128.0.5   35.200.12
         </div>
 
         {/* Terminal Output Buffer */}
-        <div className="terminal-body" style={{ height: '380px', overflowY: 'auto' }}>
+        <div ref={terminalBodyRef} className="terminal-body terminal-modal-body">
           {history.map((h, idx) => (
             <div key={idx} style={{ marginBottom: '0.6rem', whiteSpace: 'pre-wrap' }}>
               {h.type === 'input' && <span className="terminal-prompt">{h.text}</span>}
@@ -177,10 +197,11 @@ prod-db-vm-2    us-central1-b  n2-standard-4              10.128.0.5   35.200.12
           ))}
 
           <form onSubmit={handleSubmit} className="terminal-input-line">
-            <span className="terminal-prompt">$</span>
-            <input 
+            <span className="terminal-prompt" aria-hidden="true">$</span>
+            <input
               type="text"
               className="terminal-input"
+              aria-label="Enter simulated CLI command"
               placeholder="Type command here (or 'clear')..."
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}
@@ -192,3 +213,5 @@ prod-db-vm-2    us-central1-b  n2-standard-4              10.128.0.5   35.200.12
     </div>
   );
 }
+
+export default TerminalSimulator;

@@ -1,22 +1,31 @@
-import React, { useState } from 'react';
-import { Copy, Check, Terminal, CheckCircle2, ExternalLink, BookOpen } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Copy, Check, Terminal, CheckCircle2, ExternalLink, BookOpen, ArrowUpRight, SearchX, X } from 'lucide-react';
 import { Card3D } from './Card3D';
 
-export function TopicView({ sectionData, showToast }) {
+export function TopicView({ sectionData, showToast, isSearchMode = false, onClearSearch, onJumpToSection }) {
   const [activeTabs, setActiveTabs] = useState({});
   const [copiedId, setCopiedId] = useState(null);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   if (!sectionData) return null;
 
   const handleTabChange = (itemId, tabName) => {
-    setActiveTabs(prev => ({ ...prev, [itemId]: tabName }));
+    setActiveTabs((prev) => ({ ...prev, [itemId]: tabName }));
   };
 
   const copyToClipboard = (text, id) => {
-    navigator.clipboard.writeText(text);
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
     setCopiedId(id);
-    showToast("Copied to clipboard!");
-    setTimeout(() => setCopiedId(null), 2000);
+    showToast('Copied to clipboard!');
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
   };
 
   return (
@@ -31,35 +40,19 @@ export function TopicView({ sectionData, showToast }) {
         <div className="glass-card" style={{ marginBottom: '2rem' }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--primary)' }}>
             <BookOpen size={18} />
-            Useful Documentation & Resources
+            Useful Documentation &amp; Resources
           </h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
             {sectionData.usefulLinks.map((link, idx) => (
-              <a 
+              <a
                 key={idx}
                 href={link.url}
                 target="_blank"
-                rel="noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.45rem 0.85rem',
-                  borderRadius: 'var(--radius-full)',
-                  background: 'rgba(56, 189, 248, 0.08)',
-                  border: '1px solid rgba(56, 189, 248, 0.2)',
-                  color: 'var(--primary)',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                  transition: 'all 0.2s ease',
-                  whiteSpace: 'nowrap'
-                }}
-                onMouseEnter={(e) => { e.target.style.background = 'rgba(56, 189, 248, 0.18)'; e.target.style.borderColor = 'var(--primary)'; }}
-                onMouseLeave={(e) => { e.target.style.background = 'rgba(56, 189, 248, 0.08)'; e.target.style.borderColor = 'rgba(56, 189, 248, 0.2)'; }}
+                rel="noopener noreferrer"
+                className="resource-link"
               >
                 <span>{link.label}</span>
-                <ExternalLink size={12} />
+                <ExternalLink size={12} aria-hidden="true" />
               </a>
             ))}
           </div>
@@ -68,53 +61,103 @@ export function TopicView({ sectionData, showToast }) {
 
       <div className="section-header">
         <h2 className="section-title">
-          <span>{sectionData.items?.length || 0} Knowledge Modules</span>
+          <span>
+            {sectionData.items?.length || 0}{' '}
+            {isSearchMode ? 'Matching Modules Across All Sections' : 'Knowledge Modules'}
+          </span>
         </h2>
+
+        {isSearchMode && onClearSearch && (
+          <button type="button" className="btn btn-outline" onClick={onClearSearch}>
+            <X size={15} />
+            <span>Clear Search</span>
+          </button>
+        )}
       </div>
 
+      {isSearchMode && (!sectionData.items || sectionData.items.length === 0) && (
+        <div className="glass-card empty-search-state">
+          <SearchX size={36} color="var(--text-dim)" />
+          <h3>No matching modules found</h3>
+          <p>Try searching for another command, concept, or tool (e.g., curl, rebase, BigQuery, ADK, SQL, Docker).</p>
+          {onClearSearch && (
+            <button type="button" className="btn btn-primary" onClick={onClearSearch}>
+              Return to Section
+            </button>
+          )}
+        </div>
+      )}
+
       {sectionData.items?.map((item) => {
-        const currentTab = activeTabs[item.id] || 'overview';
+        const cardKey = item.sectionId ? `${item.sectionId}-${item.id}` : item.id;
+        const currentTab = activeTabs[cardKey] || 'overview';
 
         return (
-          <Card3D key={item.id} className="command-card" intensity={6}>
+          <Card3D key={cardKey} id={`topic-${item.id}`} className="command-card" intensity={6}>
             <div className="command-header">
               <div className="command-name">
-                <Terminal size={18} />
+                <Terminal size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
                 <span>{item.name}</span>
               </div>
-              <span className="tag-badge">{item.category}</span>
+
+              <div className="command-badges">
+                {isSearchMode && item.sectionId && onJumpToSection && (
+                  <button
+                    type="button"
+                    className="section-jump-badge"
+                    onClick={() => onJumpToSection(item.sectionId, item.id)}
+                    title={`Jump to ${item.sectionLabel}`}
+                  >
+                    <span>{item.sectionLabel}</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </button>
+                )}
+                <span className="tag-badge">{item.category}</span>
+              </div>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="tabs-nav">
-              <button 
+            <div className="tabs-nav" role="tablist" aria-label={`${item.name} details`}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={currentTab === 'overview'}
                 className={`tab-btn ${currentTab === 'overview' ? 'active' : ''}`}
-                onClick={() => handleTabChange(item.id, 'overview')}
+                onClick={() => handleTabChange(cardKey, 'overview')}
               >
-                Why & Outcome
+                Why &amp; Outcome
               </button>
-              <button 
+              <button
+                type="button"
+                role="tab"
+                aria-selected={currentTab === 'syntax'}
                 className={`tab-btn ${currentTab === 'syntax' ? 'active' : ''}`}
-                onClick={() => handleTabChange(item.id, 'syntax')}
+                onClick={() => handleTabChange(cardKey, 'syntax')}
               >
-                Command Syntax & Examples
+                Command Syntax &amp; Examples
               </button>
-              <button 
+              <button
+                type="button"
+                role="tab"
+                aria-selected={currentTab === 'output'}
                 className={`tab-btn ${currentTab === 'output' ? 'active' : ''}`}
-                onClick={() => handleTabChange(item.id, 'output')}
+                onClick={() => handleTabChange(cardKey, 'output')}
               >
                 Sample Terminal Output
               </button>
-              <button 
+              <button
+                type="button"
+                role="tab"
+                aria-selected={currentTab === 'scenarios'}
                 className={`tab-btn ${currentTab === 'scenarios' ? 'active' : ''}`}
-                onClick={() => handleTabChange(item.id, 'scenarios')}
+                onClick={() => handleTabChange(cardKey, 'scenarios')}
               >
-                Use Cases & Scenarios
+                Use Cases &amp; Scenarios
               </button>
             </div>
 
             {/* Tab Contents */}
-            <div className="tab-content">
+            <div className="tab-content" role="tabpanel">
               {currentTab === 'overview' && (
                 <div>
                   <div style={{ marginBottom: '1.25rem' }}>
@@ -139,12 +182,13 @@ export function TopicView({ sectionData, showToast }) {
                   <div style={{ marginBottom: '1rem' }}>
                     <span style={{ fontSize: '0.85rem', color: 'var(--text-dim)', fontWeight: 600 }}>GENERAL SYNTAX:</span>
                     <div className="code-block">
-                      <button 
+                      <button
+                        type="button"
                         className="code-copy-btn"
-                        onClick={() => copyToClipboard(item.syntax, `${item.id}-syntax`)}
+                        onClick={() => copyToClipboard(item.syntax, `${cardKey}-syntax`)}
                       >
-                        {copiedId === `${item.id}-syntax` ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedId === `${item.id}-syntax` ? 'Copied' : 'Copy'}</span>
+                        {copiedId === `${cardKey}-syntax` ? <Check size={14} /> : <Copy size={14} />}
+                        <span>{copiedId === `${cardKey}-syntax` ? 'Copied' : 'Copy'}</span>
                       </button>
                       {item.syntax}
                     </div>
@@ -159,12 +203,13 @@ export function TopicView({ sectionData, showToast }) {
                         {ex.explanation}
                       </p>
                       <div className="code-block">
-                        <button 
+                        <button
+                          type="button"
                           className="code-copy-btn"
-                          onClick={() => copyToClipboard(ex.command, `${item.id}-ex-${idx}`)}
+                          onClick={() => copyToClipboard(ex.command, `${cardKey}-ex-${idx}`)}
                         >
-                          {copiedId === `${item.id}-ex-${idx}` ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedId === `${item.id}-ex-${idx}` ? 'Copied' : 'Copy'}</span>
+                          {copiedId === `${cardKey}-ex-${idx}` ? <Check size={14} /> : <Copy size={14} />}
+                          <span>{copiedId === `${cardKey}-ex-${idx}` ? 'Copied' : 'Copy'}</span>
                         </button>
                         {ex.command}
                       </div>
@@ -177,12 +222,13 @@ export function TopicView({ sectionData, showToast }) {
                 <div>
                   <span style={{ fontSize: '0.85rem', color: 'var(--text-dim)', fontWeight: 600 }}>EXPECTED TERMINAL RESPONSE:</span>
                   <div className="code-block" style={{ background: '#030712', color: '#34d399', borderColor: 'rgba(52, 211, 153, 0.3)' }}>
-                    <button 
+                    <button
+                      type="button"
                       className="code-copy-btn"
-                      onClick={() => copyToClipboard(item.sampleOutput, `${item.id}-output`)}
+                      onClick={() => copyToClipboard(item.sampleOutput, `${cardKey}-output`)}
                     >
-                      {copiedId === `${item.id}-output` ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedId === `${item.id}-output` ? 'Copied' : 'Copy'}</span>
+                      {copiedId === `${cardKey}-output` ? <Check size={14} /> : <Copy size={14} />}
+                      <span>{copiedId === `${cardKey}-output` ? 'Copied' : 'Copy'}</span>
                     </button>
                     {item.sampleOutput}
                   </div>
@@ -195,7 +241,7 @@ export function TopicView({ sectionData, showToast }) {
                   <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                     {item.useCases?.map((uc, uIdx) => (
                       <li key={uIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', color: 'var(--text-muted)' }}>
-                        <CheckCircle2 size={16} color="var(--accent-green)" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
+                        <CheckCircle2 size={16} color="var(--accent-green)" style={{ flexShrink: 0, marginTop: '0.15rem' }} aria-hidden="true" />
                         <span>{uc}</span>
                       </li>
                     ))}
