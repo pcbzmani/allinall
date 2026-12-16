@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspens
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { TopicView } from './components/TopicView';
-import { Background3D } from './components/Background3D';
 
 import { networkingData } from './data/networkingData';
 import { gitData } from './data/gitData';
@@ -178,11 +177,7 @@ export function App() {
   );
 
   return (
-    <>
-      {/* 3D Animated Background */}
-      {theme === 'dark' && <Background3D />}
-
-      <div className="app-container">
+    <div className="app-container">
         <Navbar
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -227,7 +222,7 @@ export function App() {
             <strong>DevTech Compass</strong> — Master Computer Science, CLI Tools, DevOps &amp; Cloud Fundamentals.
           </div>
           <div className="footer-meta">
-            <span>3D Interactive Developer Knowledge Platform • Hosted on GitHub &amp; Netlify</span>
+            <span>Developer Knowledge Platform • Hosted on GitHub &amp; Netlify</span>
             <span className="footer-dot" aria-hidden="true">•</span>
             <a
               href="https://manikandanmuthiah.com/"
@@ -266,7 +261,6 @@ export function App() {
           </div>
         )}
       </div>
-    </>
   );
 }
 

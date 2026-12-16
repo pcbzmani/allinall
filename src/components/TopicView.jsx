@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Copy, Check, Terminal, CheckCircle2, ExternalLink, BookOpen, ArrowUpRight, SearchX, X } from 'lucide-react';
-import { Card3D } from './Card3D';
 
 export function TopicView({ sectionData, showToast, isSearchMode = false, onClearSearch, onJumpToSection }) {
   const [activeTabs, setActiveTabs] = useState({});
@@ -93,7 +92,7 @@ export function TopicView({ sectionData, showToast, isSearchMode = false, onClea
         const currentTab = activeTabs[cardKey] || 'overview';
 
         return (
-          <Card3D key={cardKey} id={`topic-${item.id}`} className="command-card" intensity={6}>
+          <article key={cardKey} id={`topic-${item.id}`} className="command-card">
             <div className="command-header">
               <div className="command-name">
                 <Terminal size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
@@ -249,7 +248,7 @@ export function TopicView({ sectionData, showToast, isSearchMode = false, onClea
                 </div>
               )}
             </div>
-          </Card3D>
+          </article>
         );
       })}
     </div>
